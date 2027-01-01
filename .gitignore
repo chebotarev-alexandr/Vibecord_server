@@ -1,0 +1,12 @@
+# local data (содержит хеши паролей и токены пользователей — не коммитить)
+data.json
+*.json
+!go.work
+
+# build output
+discord-lite-server
+*.exe
+
+# editors
+.DS_Store
+*.log

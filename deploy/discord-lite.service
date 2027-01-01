@@ -1,0 +1,21 @@
+[Unit]
+Description=Discord Lite server (Go)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/discord-lite
+ExecStart=/opt/discord-lite/discord-lite-server -addr :8080 -data /opt/discord-lite/data.json
+Restart=on-failure
+RestartSec=3
+
+# Общий секрет: без него клиенту не подключиться (передаётся в X-DL-Secret / ?secret=)
+#Environment=DL_SECRET=change-me
+
+# Опционально: TURN для сложного NAT
+#Environment=TURN_URL=turn:turn.example.com:3478?transport=udp
+#Environment=TURN_USER=user
+#Environment=TURN_PASS=pass
+
+[Install]
+WantedBy=multi-user.target
