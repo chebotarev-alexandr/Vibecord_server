@@ -512,8 +512,8 @@ func (s *Server) handleGetGuild(w http.ResponseWriter, r *http.Request, u *User)
 func (s *Server) handleCreateChannel(w http.ResponseWriter, r *http.Request, u *User) {
 	guildID := r.PathValue("id")
 	var req struct {
-		Name        string        `json:"name"`
-		Type        string        `json:"type"`
+		Name        string         `json:"name"`
+		Type        string         `json:"type"`
 		Permissions *PermissionSet `json:"permissions"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -701,6 +701,38 @@ func (s *Server) broadcastGuild(guildID string, payload any) {
 	}
 }
 
+// sendVoiceSnapshot отправляет клиенту текущие голосовые комнаты гильдий,
+// в которых он состоит — чтобы сайдбар сразу показал участников.
+func (s *Server) sendVoiceSnapshot(c *Client, userID string) {
+	s.mu.Lock()
+	guilds := map[string]bool{}
+	for _, m := range s.data.Members {
+		if m.UserID == userID {
+			guilds[m.GuildID] = true
+		}
+	}
+	var channelIDs []string
+	for id, ch := range s.data.Channels {
+		if ch.Type == "voice" && guilds[ch.GuildID] {
+			channelIDs = append(channelIDs, id)
+		}
+	}
+	s.mu.Unlock()
+
+	for _, id := range channelIDs {
+		s.voiceMu.Lock()
+		parts := make([]*VoiceState, 0, len(s.voice[id]))
+		for _, st := range s.voice[id] {
+			parts = append(parts, st)
+		}
+		s.voiceMu.Unlock()
+		if len(parts) == 0 {
+			continue
+		}
+		c.sendJSON(map[string]any{"type": "voice_update", "channelId": id, "participants": parts})
+	}
+}
+
 func (s *Server) broadcastVoice(channelID string) {
 	s.mu.Lock()
 	ch := s.data.Channels[channelID]
@@ -743,6 +775,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	s.clientsMu.Unlock()
 
 	go c.writePump()
+	s.sendVoiceSnapshot(c, u.ID)
 	c.readPump(s)
 
 	s.clientsMu.Lock()
