@@ -119,16 +119,23 @@ func (s *Server) handleVoiceJoin(c *Client, channelID string) {
 		return
 	}
 	prev := ""
-	s.voiceMu.Lock()
-	if old := s.voice[c.user.ID]; old != nil && old.ChannelID != channelID {
-		prev = old.ChannelID
-	}
-	s.voice[c.user.ID] = &VoiceState{
+	vs := &VoiceState{
 		UserID:    c.user.ID,
 		Username:  c.user.Username,
 		ChannelID: channelID,
 		Mic:       true,
 	}
+	if u := s.getUser(c.user.ID); u != nil {
+		vs.Username = u.Username
+		vs.Avatar = u.Avatar
+		vs.Accent = u.Accent
+		vs.Bio = u.Bio
+	}
+	s.voiceMu.Lock()
+	if old := s.voice[c.user.ID]; old != nil && old.ChannelID != channelID {
+		prev = old.ChannelID
+	}
+	s.voice[c.user.ID] = vs
 	s.voiceMu.Unlock()
 
 	// остальные устройства этого же пользователя отпускают голос и сбрасывают медиа

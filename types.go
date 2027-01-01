@@ -159,6 +159,9 @@ type Sound struct {
 type VoiceState struct {
 	UserID    string `json:"userId"`
 	Username  string `json:"username"`
+	Avatar    string `json:"avatar,omitempty"`
+	Accent    string `json:"accent,omitempty"`
+	Bio       string `json:"bio,omitempty"`
 	ChannelID string `json:"channelId"`
 	Mic       bool   `json:"mic"`
 	Cam       bool   `json:"cam"`
