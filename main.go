@@ -3,12 +3,16 @@
 package main
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha1"
 	"crypto/subtle"
 	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -30,7 +34,9 @@ type Server struct {
 	voiceMu sync.Mutex
 	voice   map[string]*VoiceState // userID -> голосовое состояние (владелец — последнее устройство)
 
-	ice []map[string]any
+	ice        []map[string]any
+	turnHost   string
+	turnSecret string
 }
 
 func randHex(n int) string {
@@ -115,15 +121,21 @@ func main() {
 	}
 
 	s := &Server{
-		db:       db,
-		secret:   *secret,
-		mediaDir: *media,
-		conns:    map[string]map[*Client]struct{}{},
-		voice:    map[string]*VoiceState{},
+		db:         db,
+		secret:     *secret,
+		mediaDir:   *media,
+		conns:      map[string]map[*Client]struct{}{},
+		voice:      map[string]*VoiceState{},
+		turnHost:   os.Getenv("DL_TURN_HOST"),
+		turnSecret: os.Getenv("DL_TURN_SECRET"),
 		ice: []map[string]any{
+			{"urls": "stun:stun.sipnet.ru:3478"},
 			{"urls": "stun:stun.l.google.com:19302"},
-			{"urls": "stun:stun1.l.google.com:19302"},
+			{"urls": "stun:stun.cloudflare.com:3478"},
 		},
+	}
+	if s.turnHost != "" {
+		s.ice = append([]map[string]any{{"urls": "stun:" + s.turnHost}}, s.ice...)
 	}
 	if turn := os.Getenv("TURN_URL"); turn != "" {
 		s.ice = append(s.ice, map[string]any{
@@ -200,7 +212,26 @@ func main() {
 }
 
 func (s *Server) handleICE(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"iceServers": s.ice})
+	writeJSON(w, 200, map[string]any{"iceServers": s.iceServers()})
+}
+
+// iceServers — публичные STUN + TURN со временными кредами (coturn, use-auth-secret).
+func (s *Server) iceServers() []map[string]any {
+	out := append([]map[string]any{}, s.ice...)
+	if s.turnHost != "" && s.turnSecret != "" {
+		user := fmt.Sprintf("%d:vibecord", time.Now().Add(12*time.Hour).Unix())
+		mac := hmac.New(sha1.New, []byte(s.turnSecret))
+		mac.Write([]byte(user))
+		pass := base64.StdEncoding.EncodeToString(mac.Sum(nil))
+		for _, tr := range []string{"udp", "tcp"} {
+			out = append(out, map[string]any{
+				"urls":       "turn:" + s.turnHost + "?transport=" + tr,
+				"username":   user,
+				"credential": pass,
+			})
+		}
+	}
+	return out
 }
 
 /* ---------------- websocket ---------------- */
