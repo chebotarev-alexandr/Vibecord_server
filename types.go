@@ -149,9 +149,11 @@ type Sound struct {
 	ID        string `json:"id"`
 	GuildID   string `json:"guildId"`
 	Name      string `json:"name"`
+	Emoji     string `json:"emoji,omitempty"`
 	URL       string `json:"url"`
 	Uploader  string `json:"uploaderId"`
 	CreatedAt int64  `json:"createdAt"`
+	Builtin   bool   `json:"builtin,omitempty"`
 }
 
 type VoiceState struct {

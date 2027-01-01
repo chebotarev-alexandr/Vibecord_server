@@ -9,12 +9,13 @@ import (
 )
 
 func (s *Server) guildSounds(guildID string) []*Sound {
+	out := make([]*Sound, 0, len(builtinSounds)+8)
+	out = append(out, builtinSounds...)
 	rows, err := s.db.Query(`SELECT id, guild_id, name, url, uploader_id, created_at FROM soundboard WHERE guild_id=$1 ORDER BY created_at`, guildID)
 	if err != nil {
-		return []*Sound{}
+		return out
 	}
 	defer rows.Close()
-	out := []*Sound{}
 	for rows.Next() {
 		x := &Sound{}
 		if err := rows.Scan(&x.ID, &x.GuildID, &x.Name, &x.URL, &x.Uploader, &x.CreatedAt); err == nil {
@@ -98,6 +99,10 @@ func (s *Server) handleSoundUpload(w http.ResponseWriter, r *http.Request, u *Us
 
 func (s *Server) handleSoundDelete(w http.ResponseWriter, r *http.Request, u *User) {
 	id := r.PathValue("id")
+	if strings.HasPrefix(id, "builtin:") {
+		writeErr(w, 400, "встроенный звук удалить нельзя")
+		return
+	}
 	var gid, uploader, url string
 	if err := s.db.QueryRow(`SELECT guild_id, uploader_id, url FROM soundboard WHERE id=$1`, id).Scan(&gid, &uploader, &url); err != nil {
 		writeErr(w, 404, "not found")
@@ -119,7 +124,13 @@ func (s *Server) handleSoundDelete(w http.ResponseWriter, r *http.Request, u *Us
 // handleSoundPlay — воспроизвести звук в голосовом канале (из WS).
 func (s *Server) handleSoundPlay(c *Client, soundID, channelID string) {
 	var gid, name, url string
-	if err := s.db.QueryRow(`SELECT guild_id, name, url FROM soundboard WHERE id=$1`, soundID).Scan(&gid, &name, &url); err != nil {
+	if b := builtinSoundByID(soundID); b != nil {
+		ch0 := s.channelByID(channelID)
+		if ch0 == nil {
+			return
+		}
+		gid, name, url = ch0.GuildID, b.Name, b.URL
+	} else if err := s.db.QueryRow(`SELECT guild_id, name, url FROM soundboard WHERE id=$1`, soundID).Scan(&gid, &name, &url); err != nil {
 		c.sendJSON(map[string]any{"type": "error", "message": "звук не найден"})
 		return
 	}

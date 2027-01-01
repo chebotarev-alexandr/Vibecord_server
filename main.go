@@ -172,6 +172,7 @@ func main() {
 
 	mux.HandleFunc("GET /api/ice", s.handleICE)
 	mux.HandleFunc("/ws", s.handleWS)
+	mux.Handle("/files/builtin/", http.StripPrefix("/files/builtin/", http.FileServer(http.FS(builtinSoundFiles()))))
 	mux.Handle("/files/", http.StripPrefix("/files/", http.FileServer(http.Dir(s.mediaDir))))
 
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
