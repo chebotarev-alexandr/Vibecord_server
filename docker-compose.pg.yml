@@ -1,0 +1,16 @@
+services:
+  pg:
+    image: postgres:16-alpine
+    container_name: vibecord-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vibecord}
+      POSTGRES_USER: ${POSTGRES_USER:-vibecord}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - vibecord-pgdata:/var/lib/postgresql/data
+
+volumes:
+  vibecord-pgdata:

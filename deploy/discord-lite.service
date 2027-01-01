@@ -1,13 +1,15 @@
 [Unit]
-Description=Discord Lite server (Go)
-After=network.target
+Description=Vibecord server (Go + PostgreSQL)
+After=network.target docker.service
+Wants=docker.service
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/discord-lite
-ExecStart=/opt/discord-lite/discord-lite-server -addr :8080 -data /opt/discord-lite/data.json
-Restart=on-failure
-RestartSec=3
+WorkingDirectory=/opt/vibecord
+
+# База: подними postgres (см. docker-compose.pg.yml) и подставь свой пароль
+Environment=DL_DB=postgres://vibecord:CHANGE_ME@127.0.0.1:5433/vibecord?sslmode=disable
+Environment=DL_MEDIA=/opt/vibecord/media
 
 # Общий секрет: без него клиенту не подключиться (передаётся в X-DL-Secret / ?secret=)
 #Environment=DL_SECRET=change-me
@@ -16,6 +18,10 @@ RestartSec=3
 #Environment=TURN_URL=turn:turn.example.com:3478?transport=udp
 #Environment=TURN_USER=user
 #Environment=TURN_PASS=pass
+
+ExecStart=/opt/vibecord/vibecord-server -addr :8080
+Restart=on-failure
+RestartSec=3
 
 [Install]
 WantedBy=multi-user.target
