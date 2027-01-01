@@ -5,6 +5,13 @@
 
 Клиент (Electron) — отдельный репозиторий: [Vibecord_client](https://github.com/chebotarev-alexandr/Vibecord_client).
 
+## Готовые сборки
+
+Бинарники для Linux, macOS и Windows (amd64/arm64) + `SHA256SUMS.txt` прикрепляются к релизу:
+**[Releases → Vibecord_server](https://github.com/chebotarev-alexandr/Vibecord_server/releases)**
+
+Сборка происходит автоматически в GitHub Actions по тегу `v*` (`.github/workflows/build.yml`).
+
 ## Возможности
 
 - серверы (гильдии) с инвайт-кодом;
