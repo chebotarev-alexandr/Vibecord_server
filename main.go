@@ -16,6 +16,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +39,7 @@ type Server struct {
 	ice        []map[string]any
 	turnHost   string
 	turnSecret string
+	webDir     string
 }
 
 func randHex(n int) string {
@@ -104,6 +107,7 @@ func main() {
 	secret := flag.String("secret", os.Getenv("DL_SECRET"), "shared secret required from clients (empty = disabled)")
 	media := flag.String("media", os.Getenv("DL_MEDIA"), "media storage dir")
 	legacy := flag.String("import-legacy", "", "path to old data.json to migrate into postgres")
+	web := flag.String("web", os.Getenv("DL_WEB"), "directory with web client (served at /)")
 	flag.Parse()
 
 	if *dbDSN == "" {
@@ -187,12 +191,26 @@ func main() {
 	mux.Handle("/files/builtin/", http.StripPrefix("/files/builtin/", http.FileServer(http.FS(builtinSoundFiles()))))
 	mux.Handle("/files/", http.StripPrefix("/files/", http.FileServer(http.Dir(s.mediaDir))))
 
+	if *web != "" {
+		if st, err := os.Stat(*web); err == nil && st.IsDir() {
+			s.webDir = *web
+			log.Printf("web client served from %s", *web)
+		} else {
+			log.Printf("web dir %q not found — web client disabled", *web)
+		}
+	}
+
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "authorization, content-type, x-dl-secret")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 		if r.Method == "OPTIONS" {
 			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		// веб-клиент (PWA) отдаётся без секрета — API остаётся закрытым
+		if s.webDir != "" && isWebPath(r.URL.Path) {
+			s.serveWeb(w, r)
 			return
 		}
 		if !s.secretOK(r) {
@@ -209,6 +227,36 @@ func main() {
 	}
 	log.Printf("vibecord server listening on %s, media=%s", *addr, *media)
 	log.Fatal(http.ListenAndServe(*addr, handler))
+}
+
+// isWebPath — пути статики веб-клиента (всё, кроме API, сокета и файлов).
+func isWebPath(p string) bool {
+	if p == "/" {
+		return true
+	}
+	for _, pre := range []string{"/api/", "/ws", "/files/"} {
+		if strings.HasPrefix(p, pre) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Server) serveWeb(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	clean := path.Clean("/" + r.URL.Path)
+	full := filepath.Join(s.webDir, filepath.FromSlash(clean))
+	if st, err := os.Stat(full); err != nil || st.IsDir() {
+		// SPA-fallback: неизвестные пути отдают index.html
+		full = filepath.Join(s.webDir, "index.html")
+	}
+	if strings.HasSuffix(full, ".html") || strings.HasSuffix(full, ".webmanifest") {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
+	http.ServeFile(w, r, full)
 }
 
 func (s *Server) handleICE(w http.ResponseWriter, r *http.Request) {
